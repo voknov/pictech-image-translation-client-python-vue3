@@ -21,13 +21,7 @@
     <!-- 【Vue改造】右侧主内容区域，直接使用 ImageEditor 组件 -->
     <main id="main-content">
       <div id="editor-container-wrapper">
-        <!--
-          【Vue改造-组件通信】
-          1. 使用 :initial-data="currentEditorData" 将当前选中的历史数据通过 prop 传递给子组件。
-          2. 使用 @new-result="handleNewResult" 监听子组件触发的 newTranslationResult 事件。
-          3. 使用 @save-result="handleSaveResult" 监听子组件触发的 saveTranslationResult 事件。
-        -->
-        <ImageEditor
+        <ImageEditorWithCropRatios
           :key="(currentEditorData && currentEditorData.RequestId) || 'empty'"
           :initial-data="currentEditorData || emptyEditorData"
           @new-result="handleNewResult"
@@ -40,8 +34,11 @@
 </template>
 
 <script>
+import ImageEditorWithCropRatios from './ImageEditorWithCropRatios.vue';
+
 export default {
   name: 'App',
+  components: { ImageEditorWithCropRatios },
   data() {
     return {
       // 【Vue改造-状态管理】将 translationHistory 和 activeHistoryIndex 作为组件的状态
@@ -209,6 +206,7 @@ html {
 
 #main-content {
   flex-grow: 1;
+  min-width: 0;
   display: flex;
   justify-content: center;
   align-items: center;
