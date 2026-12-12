@@ -39,14 +39,6 @@ const customRatioSelected = computed(() => {
     !instance.cropAspectPresets.some(preset => preset.value === instance.cropAspectRatio);
 });
 
-watch(editor, instance => {
-  if (!instance) return;
-  instance.cropAspectPresets.push(
-    { label: '3:4', value: 3 / 4 },
-    { label: '9:16', value: 9 / 16 },
-  );
-});
-
 // The editor renders its crop toolbar only while crop mode is active.
 watch(() => editor.value?.isCropModeActive, active => {
   cropTools.value = active ? editor.value.$el.querySelector('#crop-toolbar .crop-tool-section') : null;
