@@ -1,6 +1,6 @@
 <template>
   <div class="demo-app">
-    <aside class="demo-sidebar" aria-label="图片列表">
+    <aside v-if="options?.showSidebar" class="demo-sidebar" aria-label="图片列表">
       <header class="demo-brand">
         <svg viewBox="0 0 32 32" width="32" height="32" fill="none" aria-hidden="true">
           <rect width="32" height="32" rx="9" fill="#186cbc"/>
@@ -10,18 +10,19 @@
         PicTech <span>v{{ editorPackage.version }}</span>
       </header>
 
-      <div class="demo-gallery">
-        <h2>测试图片</h2>
+      <button v-if="canOpenLocal && currentId" class="open-local" type="button" @click="fileInput.click()">打开本地图片</button>
+      <div v-if="images.length" class="demo-gallery">
+        <h2>{{ showDemoImages ? '测试图片' : '图片记录' }}</h2>
         <button v-for="item in images" :key="item.RequestId" type="button"
           :aria-pressed="item.RequestId === currentId" @click="currentId = item.RequestId">
           <img :src="item.Data.SourceUrl" alt="">
-          <span>{{ samples[item.RequestId]?.title || '翻译结果' }}
-            <small>{{ samples[item.RequestId]?.size || item.RequestId }}</small>
+          <span>{{ samples[item.RequestId]?.title || (fileNames.has(item.RequestId) ? '本地图片' : '翻译结果') }}
+            <small>{{ samples[item.RequestId]?.size || fileNames.get(item.RequestId) || item.RequestId }}</small>
           </span>
         </button>
       </div>
 
-      <div class="demo-guide">
+      <div v-if="showDemoImages" class="demo-guide">
         <h2>试用水印模板</h2>
         <ol>
           <li>点「水印」，输入文字并拖到合适的位置。</li>
@@ -36,20 +37,30 @@
       </footer>
     </aside>
 
-    <main id="editor-container-wrapper">
+    <main v-if="options" id="editor-container-wrapper">
+      <input v-if="canOpenLocal" ref="fileInput" type="file" hidden accept="image/png,image/jpeg,image/webp"
+        :multiple="options.showSidebar" @change="openLocalImages">
+      <div v-if="canOpenLocal && !currentId" class="editor-empty">
+        <button class="open-local" type="button" @click="fileInput.click()">打开本地图片</button>
+        <p>支持 PNG、JPG 和 WebP，直接编辑，无需翻译。</p>
+        <p v-if="!options.showSidebar && mode !== 'demo'">{{ modeNote }}</p>
+      </div>
       <ImageEditorWithCropRatios
+        v-else
         :key="currentId"
         :initial-data="current"
-        :button-config="buttons"
+        :button-config="currentId ? buttons : emptyButtons"
         @new-result="updateImage($event, true)"
         @save-result="updateImage($event, false)"
       />
+      <p v-if="!currentId && buttons.upload" class="editor-empty upload-hint">点击上方「上传图片」开始翻译</p>
     </main>
+    <main v-else class="editor-empty" role="status">{{ configError || '正在加载编辑器…' }}</main>
   </div>
 </template>
 
 <script setup>
-import { computed, ref, onMounted } from 'vue';
+import { computed, ref, onMounted, onBeforeUnmount } from 'vue';
 import editorPackage from 'vue-pic-tech-editor/package.json';
 import ImageEditorWithCropRatios from './ImageEditorWithCropRatios.vue';
 
@@ -59,11 +70,32 @@ const samples = {
   landscape: { title: '横图', size: '1200 × 800' },
   portrait: { title: '竖图', size: '800 × 1200' },
 };
-const images = ref(Object.keys(samples).map(id => ({
-  RequestId: id, Data: { SourceUrl: '/' + id + '.png' },
-})));
-const currentId = ref('landscape');
-const current = computed(() => images.value.find(item => item.RequestId === currentId.value));
+const options = ref(null);
+const configError = ref('');
+const showDemoImages = computed(() => options.value?.showDemoImages === 'auto'
+  ? mode.value === 'demo' : options.value?.showDemoImages);
+const images = ref([]);
+const currentId = ref(null);
+const emptyData = { Data: {} };
+const current = computed(() => images.value.find(item => item.RequestId === currentId.value) || emptyData);
+
+// 没有样图和翻译入口时，允许从本机选图直接编辑。
+const canOpenLocal = computed(() => !showDemoImages.value && !buttons.value.upload);
+const fileInput = ref(null);
+const fileNames = new Map();
+function openLocalImages(event) {
+  const files = Array.from(event.target.files);
+  event.target.value = '';
+  const added = files.map(file => {
+    const url = URL.createObjectURL(file);
+    fileNames.set(url, file.name);
+    return { RequestId: url, Data: { SourceUrl: url } };
+  });
+  if (!added.length) return;
+  images.value.unshift(...added);
+  currentId.value = added[0].RequestId;
+}
+onBeforeUnmount(() => fileNames.forEach((_, url) => URL.revokeObjectURL(url)));
 
 // 保存完成后只更新对应图片。用户在等待保存时切换图片，也不会被切回去。
 function updateImage(result, activate) {
@@ -83,21 +115,55 @@ const modes = {
 };
 const modeTitle = computed(() => modes[mode.value][0]);
 const modeNote = computed(() => modes[mode.value][1]);
-const buttons = computed(() => ({
-  upload: mode.value === 'pictech',
-  erase: mode.value === 'pictech',
+const defaultButtons = {
+  upload: true, erase: true,
   addText: true, restore: true, crop: true, watermark: true, dimension: true,
   undo: true, redo: true, export: true, save: true, reset: true, compare: true,
-}));
+};
+const emptyButtons = Object.fromEntries(Object.keys(defaultButtons).map(key => [key, key === 'upload']));
+const buttons = computed(() => {
+  const enabled = { ...defaultButtons, ...options.value?.buttonConfig };
+  if (mode.value !== 'pictech') enabled.upload = enabled.erase = false;
+  return enabled;
+});
 
-onMounted(async () => {
+async function readOptions() {
+  const response = await fetch('/editor-config.json', { cache: 'no-store' });
+  if (!response.ok) throw new Error();
+  const config = await response.json();
+  const { showDemoImages = 'auto', showSidebar = true, buttonConfig = {} } = config;
+  if (typeof config !== 'object' || Array.isArray(config) ||
+      !['auto', true, false].includes(showDemoImages) || typeof showSidebar !== 'boolean' ||
+      !buttonConfig || typeof buttonConfig !== 'object' || Array.isArray(buttonConfig) ||
+      Object.entries(buttonConfig).some(([key, value]) => !Object.hasOwn(defaultButtons, key) || typeof value !== 'boolean')) {
+    throw new Error();
+  }
+  return { showDemoImages, showSidebar, buttonConfig };
+}
+
+async function readMode() {
   try {
     const response = await fetch('/api/demo/status', { cache: 'no-store' });
     if (!response.ok) throw new Error();
     const status = await response.json();
-    mode.value = status.mode === 'demo' ? 'demo' : status.configured ? 'pictech' : 'missing';
+    return status.mode === 'demo' ? 'demo' : status.configured ? 'pictech' : 'missing';
   } catch {
-    mode.value = 'error';
+    return 'error';
+  }
+}
+
+onMounted(async () => {
+  try {
+    [options.value, mode.value] = await Promise.all([readOptions(), readMode()]);
+  } catch {
+    configError.value = '无法读取 editor-config.json，请检查文件路径、JSON 格式和开关值后刷新。';
+    return;
+  }
+  if (showDemoImages.value) {
+    images.value = Object.keys(samples).map(id => ({
+      RequestId: id, Data: { SourceUrl: '/' + id + '.png' },
+    }));
+    currentId.value = images.value[0].RequestId;
   }
 });
 </script>
@@ -125,7 +191,7 @@ html, body, #app { height: 100%; margin: 0; }
 .demo-brand { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 680; }
 .demo-brand span { margin-left: auto; padding: 2px 7px; color: #316797; background: #edf5fc; border-radius: 6px; font-size: 12px; }
 .demo-sidebar h2 { margin: 0 0 10px; font-size: 14px; font-weight: 600; }
-.demo-gallery { flex: 0 0 auto; max-height: 45vh; min-height: 206px; overflow: auto; }
+.demo-gallery { flex: 0 0 auto; max-height: 45vh; overflow: auto; }
 .demo-gallery button {
   display: flex;
   align-items: center;
@@ -154,6 +220,10 @@ html, body, #app { height: 100%; margin: 0; }
 .demo-status strong { font-size: 13px; }
 .demo-status p { margin: 4px 0 0; color: #556b82; font-size: 12px; }
 #editor-container-wrapper { flex: 1; min-width: 0; min-height: 0; display: flex; position: relative; }
+.editor-empty { margin: auto; text-align: center; padding: 16px; color: #546a81; }
+.upload-hint { position: absolute; inset: 0; height: fit-content; pointer-events: none; }
+.open-local { flex: none; background: #186cbc; color: #fff; border: none; border-radius: 8px; padding: 10px 16px; font: inherit; cursor: pointer; }
+.open-local:hover { background: #125996; }
 @media (max-width: 940px) {
   .demo-app { flex-direction: column; }
   .demo-sidebar { flex: none; flex-direction: row; align-items: center; gap: 8px; padding: 6px 10px; border: 0; }

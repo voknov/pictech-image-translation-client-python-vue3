@@ -1,13 +1,31 @@
 # PicTech 图片编辑器 2.0.8 接入示例
 
-Vue 3.5 + FastAPI，前端锁定 npm 发布版 `vue-pic-tech-editor@2.0.8`。项目带一张横图和一张竖图，可以直接测试水印模板跨图复用、标尺、裁剪和导出。
+Vue 3.5 + FastAPI，前端锁定 npm 发布版 `vue-pic-tech-editor@2.0.8`。首次试用请看[启动本地演示](#1-启动本地演示)。接入自己的系统请看 **[前后台配置指南](docs/configuration.md)**。
+
+### 如何去掉示例图片
+
+分享包用户打开 `frontend/dist/editor-config.json`，把 `showDemoImages` 改为 `false`，保存并刷新网页。源码用户修改 [frontend/public/editor-config.json](frontend/public/editor-config.json)，部署前重新执行 `npm run build`。以下配置保留自己的图片记录。
+
+```json
+{
+  "showDemoImages": false,
+  "showSidebar": true,
+  "buttonConfig": {}
+}
+```
+
+- 默认值 `"auto"` 只在 `--demo` 下展示横图和竖图。关闭后，页面不再请求两张样图，也会移除试用说明。
+- 想只显示编辑器，把 `showSidebar` 设为 `false`。想隐藏模拟保存按钮，将 `buttonConfig` 改为 `{ "save": false }`。
+- 要从交付包中彻底移除样图，直接使用 `-no-samples.zip` 版本，或按文末步骤生成。
+
+### 如何选择运行模式
 
 | 想做什么 | 启动命令 | 模板保存位置 |
 | --- | --- | --- |
 | 先试用编辑器，无需账号 | `python run.py --demo` | 本机 FastAPI 进程内存，重启清空 |
 | 验证实际账号、图片翻译和擦除 | 配置 `backend/.env` 后运行 `python run.py` | PicTech 服务端，按主账号和子账号隔离 |
 
-两种模式使用同一个本机端口。切换前先按 Ctrl+C 停掉原进程。页面左侧会显示当前模式。
+两种模式使用同一个本机端口。切换前先按 Ctrl+C 停掉原进程。可从侧栏或 [运行状态](http://127.0.0.1:8000/api/demo/status) 确认当前模式。
 
 ![在竖图上套用横图保存的水印](docs/demo.png)
 
@@ -32,7 +50,7 @@ py -3 -m venv .venv
 .\.venv\Scripts\python.exe run.py --demo
 ```
 
-打开 [编辑器](http://127.0.0.1:8000/)，确认显示「本地演示」。此模式只使用示例图和本机接口，隐藏上传翻译和云端擦除入口。模板在刷新页面后仍可用，重启后清空。
+打开 [编辑器](http://127.0.0.1:8000/)，确认显示「本地演示」。标准包默认显示两张样图。关闭样图后，点「打开本地图片」选择自己的文件。此模式隐藏上传翻译和云端擦除入口。模板在刷新页面后仍可用，重启后清空。
 
 ### 测试多个子账号
 
@@ -69,7 +87,7 @@ UPLOAD_DIR=uploads
 python run.py
 ```
 
-打开 [编辑器](http://127.0.0.1:8000/)，页面显示「PicTech 接口」表示已读取配置。点「水印」会请求当前账号的模板列表。点击顶部「上传图片」可按插件流程提交翻译任务。调用真实服务可能产生费用，模板的创建和删除会修改对应账号的数据。服务异常时不会自动切换为内存演示。
+打开 [编辑器](http://127.0.0.1:8000/)，页面显示「PicTech 接口」表示已读取配置。默认从空画布开始，点击顶部「上传图片」并选择语言提交翻译。结果载入后，点「水印」查看当前账号的模板。调用真实服务可能产生费用，模板的创建和删除会修改对应账号的数据。服务异常时不会自动切换为内存演示。
 
 示例仅监听 `127.0.0.1`，没有用户登录系统。能访问示例的人可指定任意子账号。部署到多人环境前，宿主后端必须根据登录态校验子账号归属和操作权限，包括主账号的访问权限。给他人试用请发干净的分享包，保留 `backend/.env.example`，排除 `backend/.env`、上传记录和虚拟环境。
 
@@ -111,6 +129,8 @@ cd ..
 
 | 位置 | 用途 |
 | --- | --- |
+| [frontend/public/editor-config.json](frontend/public/editor-config.json) | 示例图、外侧栏和工具按钮的开关 |
+| [backend/.env.example](backend/.env.example) | 服务端账号、密钥、上游地址和文件目录 |
 | [frontend/src/main.js](frontend/src/main.js) | 注册插件、样式和同源 API 地址 |
 | [frontend/src/App.vue](frontend/src/App.vue) | 样图、翻译记录、功能开关和事件处理 |
 | [frontend/src/ImageEditorWithCropRatios.vue](frontend/src/ImageEditorWithCropRatios.vue) | 在插件内置裁剪比例旁增加自定义宽高比 |
@@ -138,4 +158,11 @@ cd ..
 
 ## 6. 重新打包
 
-完成前端构建后，在根目录运行 `python package_demo.py`。生成的 `releases/pictech-editor-vue3-2.0.8.zip` 包含源码、前端构建产物、样图、使用文档和测试脚本。脚本按文件清单打包，跳过本机 `.env`、虚拟环境、上传目录、Git 记录和 Node.js 依赖。分享前请确认自己没有在源码或样图中写入私密内容。
+完成前端构建后，在项目根目录按需运行。两个压缩包都包含源码、编译好的前端、配置指南和测试脚本。
+
+| 命令 | `releases/` 下的输出 | 适用场景 |
+| --- | --- | --- |
+| `python package_demo.py` | `pictech-editor-vue3-2.0.8.zip` | 标准版，保留项目中的样图和说明截图 |
+| `python package_demo.py --without-demo-images` | `pictech-editor-vue3-2.0.8-no-samples.zip` | 无样图版，移除两套样图和截图，包内两份配置均关闭样图 |
+
+打包不会修改本地配置或删除原图。脚本跳过本机 `.env`、虚拟环境、上传目录、Git 记录和 Node.js 依赖。分享前请确认源码、前端配置和静态资源中没有私密内容。
