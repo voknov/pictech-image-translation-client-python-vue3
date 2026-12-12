@@ -2,6 +2,8 @@
 
 [返回运行指南](../README.md)
 
+**需要将模板保存到客户自己的表时**，请使用[客户自存接口规范](self-hosted-templates.md)、[MySQL 建表脚本](editor_annotation_template.mysql.sql)和 [OpenAPI 文件](watermark-templates.openapi.yaml)。自存服务可复用客户系统的登录鉴权。下文的 PicTech 签名步骤仅用于向 PicTech 托管服务发起请求。
+
 浏览器调用当前站点的 FastAPI，FastAPI 使用图片翻译的 PicTech API 凭据签名。模板不需要另设令牌，也不要求浏览器保存账号和密钥。使用 PicTech 托管服务时，接入方无需创建模板表。
 
 ## 插件配置

@@ -8,6 +8,7 @@
 | 第一次使用，从 Git 获取源码 | [查看工程结构](#项目结构)，按[运行指南](#1-启动本地演示)构建前端并启动后端 |
 | 使用自己的账号和图片 | [后端账号配置](#2-使用真实-pictech-接口) · [去掉示例图片](#如何去掉示例图片) · [配置工具按钮](#按钮配置) |
 | 已接入旧版，升级到 2.0.8 | [旧版升级指南](#旧版升级指南) · [跨图验证水印模板](#用两张图验证-208) |
+| 将水印模板保存到自己的数据库 | [客户自存接口规范](docs/self-hosted-templates.md) · [MySQL 建表脚本](docs/editor_annotation_template.mysql.sql) · [OpenAPI 文件](docs/watermark-templates.openapi.yaml) |
 | 集成到自己的项目 | [插件注册与接口配置](#插件注册与接口配置) · [前后台配置指南](docs/configuration.md) · [水印模板接口](docs/watermark-templates.md) |
 
 ## 项目特点
@@ -60,7 +61,7 @@ pictech-image-translation-client-python-vue3/
 │   ├── package.json                    前端依赖和脚本
 │   ├── package-lock.json               npm 依赖锁文件
 │   └── dist/                           编译产物，分享包已包含
-├── docs/                               前后台配置、水印模板接口文档
+├── docs/                               前后台配置、模板接口文档、OpenAPI 和建表脚本
 ├── .venv/                              按下文创建的 Python 虚拟环境
 ├── uploads/                            启动时自动创建的默认文件目录
 ├── releases/                           打包后生成的 ZIP 所在目录
@@ -281,6 +282,16 @@ npm ls vue vue-pic-tech-editor @vue/compiler-sfc --depth=0
 
 **画布保存和水印模板是两件事。** 示例中的 `/api/translate/save` 仅模拟成功，当前页面通过 `save-result` 保留各图片的编辑记录，刷新会丢失画布记录。需要成品时请导出图片。水印模板由独立接口管理，详见[模板接口与签名说明](docs/watermark-templates.md)。
 
+## 客户自己保存水印模板
+
+如果已有用户系统和数据库，可以只替换水印模板的存储服务，保留原有图片翻译、擦除和画布保存流程。
+
+1. 在业务库执行 [MySQL 建表脚本](docs/editor_annotation_template.mysql.sql)，或按字段映射复用现有表。
+2. 按[客户自存接口规范](docs/self-hosted-templates.md)实现列表、新建、详情和删除。后端复用现有登录态，四个操作都按主账号和子账号隔离。可导入 [OpenAPI 文件](docs/watermark-templates.openapi.yaml)调试。
+3. 将 [main.js](frontend/src/main.js) 中的 `ANNOTATION_TEMPLATES_API` 指向客户的同源后端前缀。插件会追加 `/watermark` 和模板 ID。后端需实际接管这些请求，单独建表不会切换存储服务。
+
+默认示例仍使用本地内存或 PicTech 托管服务。只需将接口资料发给客户开发人员时，运行 `python package_demo.py --templates-only`。
+
 ## API 接口速查
 
 启动后端后打开 [FastAPI 交互文档](http://127.0.0.1:8000/docs)。文档会按启动模式显示可用接口。翻译、结果查询和云端擦除仅在真实模式注册，相关代码见 [translate.py](backend/app/routers/translate.py)。
@@ -350,12 +361,13 @@ python -m unittest discover -s backend/tests -v
 
 ## 重新打包
 
-完成前端构建后，在项目根目录按需运行。两个压缩包都包含源码、编译好的前端、配置指南和测试脚本。
+在项目根目录按需运行。标准版和无样图版需先构建前端，均包含源码、编译好的前端、配置指南、模板自存资料和测试脚本。单独打包接口资料无需构建前端。
 
 | 命令 | `releases/` 下的输出 | 适用场景 |
 | --- | --- | --- |
 | `python package_demo.py` | `pictech-editor-vue3-2.0.8.zip` | 标准版，保留项目中的样图和说明截图 |
 | `python package_demo.py --without-demo-images` | `pictech-editor-vue3-2.0.8-no-samples.zip` | 无样图版，移除两套样图和截图，包内两份配置均关闭样图 |
+| `python package_demo.py --templates-only` | `pictech-watermark-templates-2.0.8.zip` | 客户自存水印模板的接口说明、OpenAPI 文件和建表脚本 |
 
 打包不会修改本地配置或删除原图。脚本跳过本机 `.env`、虚拟环境、上传目录、Git 记录和 Node.js 依赖。分享前请确认源码、前端配置和静态资源中没有私密内容。
 

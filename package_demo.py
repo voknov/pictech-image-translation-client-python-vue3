@@ -5,11 +5,26 @@ from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 ROOT = Path(__file__).resolve().parent
+TEMPLATE_DOCS = (
+    "docs/self-hosted-templates.md",
+    "docs/editor_annotation_template.mysql.sql",
+    "docs/watermark-templates.openapi.yaml",
+)
 
 
-def package(without_demo_images=False):
+def package(without_demo_images=False, templates_only=False):
     manifest = json.loads((ROOT / "frontend/package.json").read_text(encoding="utf-8"))
     version = manifest["dependencies"]["vue-pic-tech-editor"]
+    if templates_only:
+        name = f"pictech-watermark-templates-{version}"
+        archive = ROOT / "releases" / (name + ".zip")
+        archive.parent.mkdir(exist_ok=True)
+        with ZipFile(archive, "w", compression=ZIP_DEFLATED) as output:
+            for relative in TEMPLATE_DOCS:
+                output.write(ROOT / relative, name + "/" + Path(relative).name)
+        print(archive)
+        return
+
     name = f"pictech-editor-vue3-{version}"
     if without_demo_images:
         name += "-no-samples"
@@ -19,7 +34,7 @@ def package(without_demo_images=False):
     # 只选取示例使用的文件，避免把本地账号、日志及上传内容放进压缩包。
     patterns = [
         "README.md", ".gitignore", "run.py", "check_templates.py", "package_demo.py",
-        "docs/configuration.md", "docs/watermark-templates.md",
+        "docs/configuration.md", "docs/watermark-templates.md", *TEMPLATE_DOCS,
         "backend/.env.example", "backend/requirements*.txt", "backend/app/**/*.py", "backend/tests/*.py",
         "frontend/package*.json", "frontend/vue.config.js", "frontend/src/*.js", "frontend/src/*.vue",
         "frontend/public/index.html", "frontend/public/editor-config.json",
@@ -52,5 +67,7 @@ def package(without_demo_images=False):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--without-demo-images", action="store_true", help="生成关闭样图且不含示例图片的独立分享包")
+    variants = parser.add_mutually_exclusive_group()
+    variants.add_argument("--without-demo-images", action="store_true", help="生成关闭样图且不含示例图片的独立分享包")
+    variants.add_argument("--templates-only", action="store_true", help="仅打包客户自存模板的接口说明、OpenAPI 和 MySQL 建表脚本")
     package(**vars(parser.parse_args()))
