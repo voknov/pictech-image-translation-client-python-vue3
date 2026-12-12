@@ -1,4 +1,5 @@
 """在运行中的本机示例上验证水印模板，只清理本次创建的临时记录。"""
+import argparse
 import uuid
 
 import requests
@@ -12,8 +13,10 @@ SETTINGS = {
 }
 
 
-def check_templates(client, root=""):
+def check_templates(client, root="", sub_account_id=""):
     def call(method, path, expected, **kwargs):
+        if sub_account_id:
+            kwargs["params"] = {"subAccountId": sub_account_id}
         if root:
             kwargs["timeout"] = 15
         response = client.request(method, root + path, **kwargs)
@@ -45,10 +48,13 @@ def check_templates(client, root=""):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="验证指定子账号的水印模板接口")
+    parser.add_argument("--sub-account-id", default="", help="子账号 ID，省略时使用主账号")
+    args = parser.parse_args()
     try:
         with requests.Session() as session:
             mode = session.get(ROOT + "/api/demo/status", timeout=5).json()["mode"]
             print("本地内存演示" if mode == "demo" else "PicTech 接口测试")
-            check_templates(session, ROOT)
+            check_templates(session, ROOT, args.sub_account_id.strip())
     except (requests.RequestException, RuntimeError, ValueError, KeyError) as error:
         raise SystemExit(f"测试失败，请检查本机后端和账号配置。{error}")

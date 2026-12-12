@@ -31,13 +31,17 @@ if local_demo:
     # 演示模式不注册翻译、擦除或云端模板接口，避免误用真实凭据。
     from backend.app.routers import demo_templates
 
-    app.include_router(demo_templates.router)
+    template_router = demo_templates.router
     app.post("/api/translate/save")(translate.save_state)
     app.post("/api/translate/uploadExportedImage")(translate.upload_exported_image)
     app.post("/api/translate/uploadIoInpaintImage")(translate.upload_io_inpaint_image)
 else:
     app.include_router(translate.router)
-    app.include_router(editor_templates.router)
+    template_router = editor_templates.router
+
+app.include_router(template_router, prefix="/api/editor/templates")
+# 2.0.8 会在基础地址后追加 /watermark 和模板 ID，使用路径前缀携带子账号。
+app.include_router(template_router, prefix="/api/editor/subaccounts/{subAccountId}/templates", include_in_schema=False)
 
 os.makedirs(config.UPLOAD_DIR, exist_ok=True)
 app.mount("/uploads", StaticFiles(directory=config.UPLOAD_DIR), name="uploads")

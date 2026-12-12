@@ -31,6 +31,7 @@
       </div>
       <footer class="demo-status" role="status">
         <strong>{{ modeTitle }}</strong>
+        <p v-if="subAccountId" class="demo-sub-account" :title="subAccountId">子账号 · {{ subAccountId }}</p>
         <p>{{ modeNote }}</p>
       </footer>
     </aside>
@@ -51,6 +52,8 @@
 import { computed, ref, onMounted } from 'vue';
 import editorPackage from 'vue-pic-tech-editor/package.json';
 import ImageEditorWithCropRatios from './ImageEditorWithCropRatios.vue';
+
+defineProps({ subAccountId: { type: String, default: '' } });
 
 const samples = {
   landscape: { title: '横图', size: '1200 × 800' },
@@ -74,7 +77,7 @@ const mode = ref('loading');
 const modes = {
   loading: ['连接中', '正在检查后端服务…'],
   demo: ['本地演示', '模板仅保存在内存中，重启后清空。'],
-  pictech: ['PicTech 接口', '模板保存在配置的账号下。'],
+  pictech: ['PicTech 接口', '模板保存在当前账号下。'],
   missing: ['待配置账号', '请填写 backend/.env 并重启，或用 --demo 试用。'],
   error: ['后端未连接', '请启动 FastAPI 后刷新页面。'],
 };
@@ -146,7 +149,8 @@ html, body, #app { height: 100%; margin: 0; }
 .demo-guide { padding: 0 4px; }
 .demo-guide ol { list-style: decimal; margin: 0; padding-left: 18px; }
 .demo-guide li { color: #546a81; margin: 8px 0; font-size: 13px; }
-.demo-status { margin-top: auto; border-top: 1px solid #e2e9f1; padding: 14px 4px 0; }
+.demo-status { min-width: 0; margin-top: auto; border-top: 1px solid #e2e9f1; padding: 14px 4px 0; }
+.demo-sub-account { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .demo-status strong { font-size: 13px; }
 .demo-status p { margin: 4px 0 0; color: #556b82; font-size: 12px; }
 #editor-container-wrapper { flex: 1; min-width: 0; min-height: 0; display: flex; position: relative; }

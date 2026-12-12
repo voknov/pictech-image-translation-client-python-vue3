@@ -83,16 +83,24 @@ curl -i -X DELETE http://127.0.0.1:8000/api/editor/templates/watermark/42
 
 ## 账号范围
 
-普通插件调用只传模板内容。这个示例是单账号应用，所有能访问它的浏览器共用所配置的账号范围。
+- `PICOTECH_API_KEY` 同时用作签名的 `AccountId` 和模板主账号。示例后端签名时省略 `mainAccountId`，PicTech 直接使用验签后的 `AccountId`。
+- 每次调用从 URL 查询参数读取一次 `subAccountId`，去除首尾空白后最多 100 个字符。省略、空字符串或纯空白均使用主账号。无需在环境变量中配置子账号，也不会沿用上一次请求的子账号。
+- POST 的子账号也放在查询参数中。JSON 请求体仍只包含 `name` 和 `settings`。同一模板的列表、保存、详情和删除应传相同的子账号。其他子账号按 ID 读取或删除该模板时返回 404。
 
-- `PICOTECH_API_KEY` 对应签名用的 `AccountId`。
-- `PICOTECH_MAIN_ACCOUNT_ID` 选填，对应 `mainAccountId`。留空时使用已验签的 `AccountId`。显式指定时只能使用该 API 账号或它关联的用户 ID。
-- `PICOTECH_SUB_ACCOUNT_ID` 选填，对应 `subAccountId`。留空时沿用主账号。新增、列表、详情和删除使用相同的主子账号组合。
-- 浏览器不能通过改查询参数要求示例后端为其他账号签名。多人系统应将 [路由中的固定范围](../backend/app/routers/editor_templates.py) 替换为根据宿主登录态和权限核验得到的账号范围。
+| 操作 | 子账号 shop-A 的请求 |
+| --- | --- |
+| 列表 | `GET /api/editor/templates/watermark?subAccountId=shop-A` |
+| 保存 | `POST /api/editor/templates/watermark?subAccountId=shop-A` |
+| 详情 | `GET /api/editor/templates/watermark/42?subAccountId=shop-A` |
+| 删除 | `DELETE /api/editor/templates/watermark/42?subAccountId=shop-A` |
+
+**使用 2.0.8 示例页**：打开 [shop-A](http://127.0.0.1:8000/?subAccountId=shop-A) 或 [shop-B](http://127.0.0.1:8000/?subAccountId=shop-B)。[main.js](../frontend/src/main.js) 读取页面地址中的子账号，为当前页面生成模板接口前缀。插件会在前缀末尾追加类型和 ID，所以示例使用 `/api/editor/subaccounts/shop-A/templates`。FastAPI 将此路径转换为上表中的标准路径和查询参数后再签名。调用方只需选择一种传参方式。
+
+**多人系统接入**：本机示例允许手动指定子账号以便测试。正式部署前，请在[模板路由](../backend/app/routers/editor_templates.py)的 `resolve_sub_account` 中根据宿主登录态取得或核验子账号，并检查省略子账号时是否有权访问主账号。不要直接信任浏览器传入的 ID。
 
 ## 服务端签名
 
-使用示例后端时，签名由 [PicTechApiClient.request_editor_template](../backend/app/clients/pictech_api_client.py) 自动生成。其他可信后端也可以提供完整的 `AccountId`、`Timestamp` 和 `Signature` 请求头，代理会将签名和主子账号参数原样交由 PicTech 验证，缺少部分签名头会返回 401。
+使用示例后端时，签名由 [PicTechApiClient.request_editor_template](../backend/app/clients/pictech_api_client.py) 自动生成。可信后端也可提供完整的 `AccountId`、`Timestamp` 和 `Signature` 请求头。`AccountId` 和显式传入的 `mainAccountId` 都必须与 `PICOTECH_API_KEY` 一致。账号不一致或签名头不完整时返回 401，否则代理将原签名交由 PicTech 验证。
 
 1. 取大写 HTTP 方法、内部路径、去除首尾空白后的 `mainAccountId` 和 `subAccountId`、原始请求体的 SHA-256 小写十六进制摘要。内部路径包含模板 ID，排除网关前缀和查询串。未传的账号字段用空字符串。GET、DELETE 对空字节计算摘要。
 2. 将这五个值按顺序组成数组，使用 UTF-8 紧凑 JSON 编码，保留中文字符，分隔符不含空格。对结果计算 SHA-256 小写十六进制摘要，得到 `TemplateRequest`。

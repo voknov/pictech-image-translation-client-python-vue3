@@ -1,19 +1,33 @@
-"""为 2.0.8 编辑器提供同源模板接口。账号范围由可信后端确定。"""
-from typing import Literal, Optional
+"""为 2.0.8 编辑器提供同源模板接口，按每次请求的子账号签名。"""
+from typing import Annotated, Literal, Optional
 
 import requests
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from backend.app import config
 from backend.app.clients.pictech_api_client import pictech_client
 
-router = APIRouter(prefix="/api/editor/templates", tags=["编辑器模板"])
+router = APIRouter(tags=["编辑器模板"])
 Kind = Literal["watermark", "dimension"]
 MAX_BODY = 256_000
 NO_STORE = {"Cache-Control": "no-store"}
 SIGNATURE_HEADERS = ("AccountId", "Timestamp", "Signature")
+
+
+async def resolve_sub_account(request: Request, subAccountId: str = "") -> str:
+    """标准接口从查询参数取值，插件兼容路径从同名路径参数取值。"""
+    values = request.query_params.getlist("subAccountId")
+    if len(values) > 1 or (values and "subAccountId" in request.path_params):
+        raise HTTPException(400, "每次请求只能指定一个子账号")
+    sub = subAccountId.strip()
+    if len(sub) > 100:
+        raise HTTPException(400, "子账号 ID 最长 100 个字符")
+    # 本机演示允许直接指定 ID。接入多人系统时应在这里按登录态核验子账号归属。
+    return sub
+
+
+SubAccount = Annotated[str, Depends(resolve_sub_account)]
 
 
 def _error(code: int, message: str):
@@ -39,17 +53,17 @@ async def read_template_body(request: Request) -> Optional[bytes]:
         },
     }}}},
 })
-async def template_collection(kind: Kind, request: Request):
-    return await _forward(request, kind)
+async def template_collection(kind: Kind, request: Request, sub: SubAccount):
+    return await _forward(request, kind, sub)
 
 
 @router.get("/{kind}/{template_id}", summary="读取模板设置")
 @router.delete("/{kind}/{template_id}", summary="删除指定模板")
-async def template_resource(kind: Kind, template_id: int, request: Request):
-    return await _forward(request, kind, template_id)
+async def template_resource(kind: Kind, template_id: int, request: Request, sub: SubAccount):
+    return await _forward(request, kind, sub, template_id)
 
 
-async def _forward(request: Request, kind: Kind, template_id: Optional[int] = None):
+async def _forward(request: Request, kind: Kind, sub: str, template_id: Optional[int] = None):
     path = f"/api/editor/templates/{kind}"
     if template_id is not None:
         if template_id <= 0:
@@ -57,22 +71,24 @@ async def _forward(request: Request, kind: Kind, template_id: Optional[int] = No
         path += f"/{template_id}"
 
     credentials = {k: request.headers[k] for k in SIGNATURE_HEADERS if k in request.headers}
-    scope = {k: request.query_params[k].strip() for k in ("mainAccountId", "subAccountId")
-             if k in request.query_params}
+    main = pictech_client.api_key
+    if not main or not pictech_client.base_url:
+        return _error(503, "请在 backend/.env 配置 PicTech API 地址和账号并重启后端")
+    requested_main = request.query_params.get("mainAccountId", "").strip()
+    if requested_main and requested_main != main:
+        return _error(401, "模板主账号必须与 PICOTECH_API_KEY 一致")
+    scope = {"subAccountId": sub} if sub else {}
     if credentials:
-        # 独立的服务端调用方可以自行签名。只透传完整签名，交给 PicTech 验证。
+        # 仅透传同一主账号的完整签名，保留签名覆盖的原始账号参数。
         if not all(credentials.get(k, "").strip() for k in SIGNATURE_HEADERS):
             return _error(401, "请提供完整的 PicTech API 签名")
+        if credentials["AccountId"] != main:
+            return _error(401, "签名账号必须与 PICOTECH_API_KEY 一致")
+        if requested_main:
+            scope["mainAccountId"] = requested_main
     else:
-        if not (pictech_client.base_url and pictech_client.api_key and pictech_client.secret_key):
-            return _error(503, "请在 backend/.env 配置 PicTech API 地址和账号密钥并重启后端")
-        # 本示例只有一个可信账号范围。接入登录系统时在此从登录态读取并核验主、子账号。
-        main = config.PICOTECH_MAIN_ACCOUNT_ID or pictech_client.api_key
-        sub = config.PICOTECH_SUB_ACCOUNT_ID or main
-        if scope.get("mainAccountId") not in (None, "", main) or scope.get("subAccountId") not in (None, "", sub):
-            return _error(401, "切换账号范围需要服务端签名")
-        scope = {"mainAccountId": config.PICOTECH_MAIN_ACCOUNT_ID, "subAccountId": config.PICOTECH_SUB_ACCOUNT_ID}
-        scope = {key: value for key, value in scope.items() if value}
+        if not pictech_client.secret_key:
+            return _error(503, "请在 backend/.env 配置 PICOTECH_SECRET 并重启后端")
 
     body = await read_template_body(request) if request.method == "POST" else b""
     if body is None:

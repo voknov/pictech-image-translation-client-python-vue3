@@ -34,6 +34,12 @@ py -3 -m venv .venv
 
 打开 [编辑器](http://127.0.0.1:8000/)，确认显示「本地演示」。此模式只使用示例图和本机接口，隐藏上传翻译和云端擦除入口。模板在刷新页面后仍可用，重启后清空。
 
+### 测试多个子账号
+
+分别打开 [子账号 shop-A](http://127.0.0.1:8000/?subAccountId=shop-A) 和 [子账号 shop-B](http://127.0.0.1:8000/?subAccountId=shop-B)。在 A 保存模板，B 不会看到它，两个账号可以使用相同的模板名。直接打开[主账号页面](http://127.0.0.1:8000/)可测试省略子账号的情况。
+
+新增、列表、详情和删除都按当前请求的 `subAccountId` 处理。例如 `GET /api/editor/templates/watermark?subAccountId=shop-A`。子账号可以随请求变化，无需维护账号清单或重启服务。参见[接口调用示例](docs/watermark-templates.md#账号范围)。
+
 ### 用两张图验证 2.0.8
 
 1. 选横图，点画布左侧的「水印」，输入品牌文字，拖到右下角，点「保存模板」。
@@ -52,13 +58,11 @@ py -3 -m venv .venv
 PICOTECH_BASE_URL=https://pictech.top/pictech/commonapi
 PICOTECH_API_KEY=你的AccountId
 PICOTECH_SECRET=你的SecretKey
-PICOTECH_MAIN_ACCOUNT_ID=
-PICOTECH_SUB_ACCOUNT_ID=
 UPLOAD_DIR=uploads
 ```
 
 - 图片翻译、擦除和模板共用凭据。保持网关前缀，基础地址末尾不用追加 `/api/editor/templates`。
-- 主账号、子账号均选填。默认主账号取 API 账号，子账号取主账号。详见[账号范围](docs/watermark-templates.md#账号范围)。
+- `PICOTECH_API_KEY` 同时用作签名账号和模板主账号。子账号由每次模板请求传入，省略或留空时使用主账号。
 - 操作系统环境变量优先于 `backend/.env`。修改后重启后端。
 
 ```bash
@@ -67,7 +71,7 @@ python run.py
 
 打开 [编辑器](http://127.0.0.1:8000/)，页面显示「PicTech 接口」表示已读取配置。点「水印」会请求当前账号的模板列表。点击顶部「上传图片」可按插件流程提交翻译任务。调用真实服务可能产生费用，模板的创建和删除会修改对应账号的数据。服务异常时不会自动切换为内存演示。
 
-示例仅监听 `127.0.0.1`，没有用户登录系统。给他人试用请发干净的分享包，保留 `backend/.env.example`，排除 `backend/.env`、上传记录和虚拟环境。部署到多人环境时，应先在宿主后端校验登录态、账号归属和操作权限。
+示例仅监听 `127.0.0.1`，没有用户登录系统。能访问示例的人可指定任意子账号。部署到多人环境前，宿主后端必须根据登录态校验子账号归属和操作权限，包括主账号的访问权限。给他人试用请发干净的分享包，保留 `backend/.env.example`，排除 `backend/.env`、上传记录和虚拟环境。
 
 ## 3. 自动测试
 
@@ -77,6 +81,7 @@ python run.py
 
 ```bash
 python check_templates.py
+python check_templates.py --sub-account-id shop-A
 ```
 
 脚本访问 `127.0.0.1:8000`，依次检查创建、列表、详情、同名冲突、删除和删除后查询。预期状态码为 `201 → 200 → 200 → 409 → 200 → 404`。脚本使用唯一名称，只按本次创建返回的 ID 清理测试记录。建议先在本地演示中运行。
