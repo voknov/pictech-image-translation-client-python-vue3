@@ -1,227 +1,136 @@
-# 📘 PicTech 图片翻译编辑器 - Python 后端版
+# PicTech 图片编辑器 2.0.8 接入示例
 
-本项目是一个集成在线图片编辑与多语言翻译功能的全栈解决方案。前端使用 Vue 3.5，并集成 `vue-pic-tech-editor 2.0.4`；后端由 Python FastAPI 驱动，提供翻译、保存、导出和擦除 API，同时托管编译后的前端静态文件，实现前后端一体化部署。
+Vue 3.5 + FastAPI，前端锁定 npm 发布版 `vue-pic-tech-editor@2.0.8`。项目带一张横图和一张竖图，可以直接测试水印模板跨图复用、标尺、裁剪和导出。
 
-## ✨ 项目特点
-- **前端**：基于 Vue 3.5、Vue CLI 5 和 `vue-pic-tech-editor 2.0.4`，支持裁剪、局部恢复、文字恢复、擦除、导出和保存。
-- **后端**：Python 3.8+ 与 FastAPI，高效处理异步 API 请求。
-- **API 客户端**：内置与第三方 PicTech 图片处理服务的通信客户端。
-- **一体化部署**：FastAPI 后端直接提供前端静态资源，简化部署流程。
-- **配置灵活**：使用 `.env` 文件管理敏感配置（如 API 密钥）。
-- **跨域支持**：默认启用 CORS，方便前后端分离开发与调试。
+| 想做什么 | 启动命令 | 模板保存位置 |
+| --- | --- | --- |
+| 先试用编辑器，无需账号 | `python run.py --demo` | 本机 FastAPI 进程内存，重启清空 |
+| 验证实际账号、图片翻译和擦除 | 配置 `backend/.env` 后运行 `python run.py` | PicTech 服务端，按主账号和子账号隔离 |
 
-## 📂 项目结构
-```
-/                        # 项目根目录
-|-- backend/             # 后端 Python 代码
-|   |-- app/             # FastAPI 应用核心代码
-|   |   |-- main.py      # FastAPI 应用入口
-|   |   |-- routers/     # API 路由定义
-|   |   |-- services/    # 业务逻辑层
-|   |   |-- clients/     # PicTech API 客户端
-|   |   `-- models/      # 数据模型
-|   |-- venv/            # Python 虚拟环境
-|   |-- requirements.txt # Python 依赖列表
-|   `-- .env             # 本地环境变量（自行创建，请勿提交）
-|
-|-- frontend/            # 前端 Vue 源代码
-|   |-- dist/            # (编译后生成) 静态文件目录
-|   |-- public/          # 静态资源，如 index.html
-|   |-- src/             # Vue 应用核心代码
-|   |   |-- App.vue      # 编辑器页面与翻译记录状态
-|   |   `-- main.js      # Vue 3 入口与编辑器插件配置
-|   |-- vue.config.js    # Vue CLI 配置文件
-|   `-- package.json     # 前端依赖与脚本
-|
-|-- uploads/             # (自动生成) 用户上传图片保存目录
-|
-|-- run.py               # 项目统一启动脚本
-|
-`-- README.md            # 本文档
-```
+两种模式使用同一个本机端口。切换前先按 Ctrl+C 停掉原进程。页面左侧会显示当前模式。
 
-### 📁 前端结构与说明
-- **public/**：包含 `index.html` 等静态资源。Fabric.js 已由插件的 npm 依赖提供，不需要在页面中手动加载全局脚本。
-- **src/**：前端 Vue 应用的核心代码。
-  - **App.vue**：承载由 `vue-pic-tech-editor` 全局注册的 `ImageEditor`，并管理翻译记录、当前编辑数据和按钮配置。
-    - **按钮配置**：`App.vue` 的 `data` 中定义了 `myButtonConfig` 对象，用于控制编辑器界面中按钮的显示与隐藏。配置如下：
-      ```javascript
-      myButtonConfig: {
-          upload: true,    // 启用文件上传按钮，允许用户上传图片
-          addText: true,   // 启用添加文本按钮，支持在图片上添加翻译文本
-          restore: true,   // 启用局部恢复按钮，用于恢复擦除区域
-          crop: true,      // 启用裁剪按钮，默认选区覆盖完整图片
-          undo: true,      // 启用撤销按钮，回退上一步操作
-          redo: true,      // 启用重做按钮，恢复已撤销的操作
-          erase: true,     // 启用擦除按钮，支持擦除图片指定区域
-          export: true,    // 启用导出按钮，生成最终图片
-          save: true,      // 启用保存按钮，保存当前画布状态
-          reset: true,      // 启用重置按钮，重置画布到初始状态
-          compare: true,     // 启用原图对照按钮
+![在竖图上套用横图保存的水印](docs/demo.png)
 
-      }
-      ```
-      通过将上述选项设置为 `true` 或 `false`，可动态控制按钮的显示，满足不同场景下的用户体验需求。例如，禁用 `erase` 可隐藏擦除功能。
-  - **main.js**：使用 Vue 3 的 `createApp()` 创建应用，通过 `app.use(ImageEditorPlugin, { apiConfig })` 注册插件，并引入插件 CSS。
-- **vue.config.js**：Vue CLI 配置文件，已配置将构建产物输出到 `frontend/dist/` 目录，并由 FastAPI 后端托管。
-- **dist/**：前端编译后生成的静态文件（HTML、CSS、JS），由 `npm run build` 自动生成，供 FastAPI 后端直接提供。
+## 1. 启动本地演示
 
-### 🆕 2.0.3 接入说明
+解压后进入包含 `run.py` 的项目根目录。建议使用 Python 3.10 或更高版本。**分享包已带编译好的 `frontend/dist`，可以直接运行，无需安装 Node.js。** 如果从 Git 拉取源码，请先按下方「从源码构建前端」生成该目录。
 
-- `App.vue` 不再依赖硬编码的演示图片，使用 `{ Data: {} }` 创建空白编辑器，首次进入页面即可上传图片。
-- `buttonConfig.crop` 控制裁剪入口；进入裁剪时选区默认覆盖整张图片，可拖动单独的边或角调整范围。
-- 局部恢复与文字恢复由编辑器内部处理：文字状态仅显示“恢复原图”，恢复为原图后仅显示“恢复文字”。
-- 擦除、局部恢复生成的新底图通过 `UPLOAD_IO_IN_PAINT_IMG_API` 上传，FastAPI 返回 `/uploads/...` 地址。
-- 开发服务器已代理 `/api` 和 `/uploads` 到 `http://localhost:8000`，保证本地开发时接口和恢复图片都可正常访问。
+macOS 或 Linux 运行以下命令。
 
-插件注册与接口配置位于 `frontend/src/main.js`：
-
-```javascript
-app.use(ImageEditorPlugin, {
-  apiConfig: {
-    UPLOAD_API: '/api/translate/upload',
-    URL_API: '/api/translate/url',
-    RESULT_API: '/api/translate/result',
-    SAVE_API: '/api/translate/save',
-    UPLOAD_EXPORT_IMG_API: '/api/translate/uploadExportedImage',
-    IO_IN_PAINT_API: '/api/translate/iopaint',
-    UPLOAD_IO_IN_PAINT_IMG_API: '/api/translate/uploadIoInpaintImage',
-  },
-})
-```
-
-### 📄 API 接口
-所有后端接口定义在 `backend/app/routers/translate.py` 中，根路径为 `/api/translate`。
-- **POST /api/translate/upload**：处理用户上传图片的翻译任务。
-- **POST /api/translate/url**：处理基于 URL 的图片翻译任务。
-- **POST /api/translate/save**：保存编辑器当前画布状态。
-- **POST /api/translate/uploadExportedImage**：接收并保存前端导出的最终图片，建议定期清理。
-- **GET /api/translate/result/{request_id}**：查询指定翻译任务的处理结果。
-- **POST /api/translate/iopaint**：请求图片擦除服务。
-- **POST /api/translate/uploadIoInpaintImage**：保存擦除操作的中间结果，建议定期清理。
-
-## 🚀 运行指南
-
-### 1️⃣ 先决条件
-确保系统已安装以下软件：
-- **Python 3.8+**：用于运行 FastAPI 后端。
-- **Node.js 16.x+（含 npm）**：用于 Vue 3.5 前端开发与构建。
-- **Git**（可选）：用于版本控制。
-
-### 2️⃣ 后端配置
-#### 2.1 创建并激活虚拟环境
 ```bash
-# 进入后端目录
-cd backend
-
-# 创建虚拟环境
-python3 -m venv venv
-
-# 激活虚拟环境
-# macOS / Linux
-source venv/bin/activate
-# Windows
-venv\Scripts\activate
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r backend/requirements.txt
+python run.py --demo
 ```
 
-#### 2.2 安装依赖
-```bash
-pip install -r requirements.txt
+Windows PowerShell 可直接调用虚拟环境中的 Python。
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r backend\requirements.txt
+.\.venv\Scripts\python.exe run.py --demo
 ```
 
-#### 2.3 配置环境变量
-在 `backend/` 目录下创建 `.env`，填写 PicTech API 相关信息，不要将真实密钥提交到 Git：
+打开 [编辑器](http://127.0.0.1:8000/)，确认显示「本地演示」。此模式只使用示例图和本机接口，隐藏上传翻译和云端擦除入口。模板在刷新页面后仍可用，重启后清空。
+
+### 用两张图验证 2.0.8
+
+1. 选横图，点画布左侧的「水印」，输入品牌文字，拖到右下角，点「保存模板」。
+2. 点「完成」后切到竖图，再打开「水印」。最近保存的模板排在「我的模板」最前面，点一下就能添加。检查相对右边、下边的距离是否保持一致。
+3. 点击已有水印可修改。点「＋ 新建」应保留第一个水印，并能添加第二个。选中已有水印时，点模板会替换当前水印。可从「我的模板 → 管理」删除测试模板。
+4. 点「标尺 → 绘制标尺」，在图上拖动。切换到 `px` 并留空数值可测量原图像素距离。默认文字黑色、背景透明。标尺面板不请求模板。
+5. 在横图上选 1:1 裁剪，试「靠左」「靠右」，再选 16:9 试「靠上」「靠下」。点击「确认裁剪」后导出。
+
+**画布保存和水印模板是两件事。** 示例中的 `/api/translate/save` 仅模拟成功，当前页面通过 `save-result` 保留各图片的编辑记录，刷新会丢失画布记录。需要成品时请导出图片。水印模板由独立接口管理，详见[模板接口与签名说明](docs/watermark-templates.md)。
+
+## 2. 使用真实 PicTech 接口
+
+首次配置时，将 `backend/.env.example` 复制为 `backend/.env`，已有配置请直接修改。填入自己的 PicTech API 账号与密钥。
+
 ```dotenv
-# .env 文件内容
-PICOTECH_BASE_URL="http://example.com"
-PICOTECH_API_KEY="你的AccountId"
-PICOTECH_SECRET="你的SecretKey"
-
-# 文件上传目录
-UPLOAD_DIR="uploads"
+PICOTECH_BASE_URL=https://pictech.top/pictech/commonapi
+PICOTECH_API_KEY=你的AccountId
+PICOTECH_SECRET=你的SecretKey
+PICOTECH_MAIN_ACCOUNT_ID=
+PICOTECH_SUB_ACCOUNT_ID=
+UPLOAD_DIR=uploads
 ```
 
-- **PICOTECH_BASE_URL**：PicTech API 的基础 URL。
-- **PICOTECH_API_KEY** 和 **PICOTECH_SECRET**：PicTech API 的凭证，用于调用图片处理服务。
-- **UPLOAD_DIR**：用于存放用户上传的图片及程序生成的文件，项目启动时自动创建。
-
-### 3️⃣ 前端配置与编译
-
-当前前端核心版本：
-
-- `vue@3.5.x`
-- `vue-pic-tech-editor@2.0.3`
-- `@vue/compiler-sfc@3.5.x`
-
-#### 3.1 安装依赖
-```bash
-cd frontend
-npm install
-```
-
-可以执行以下命令确认没有残留 Vue 2 编译器：
+- 图片翻译、擦除和模板共用凭据。保持网关前缀，基础地址末尾不用追加 `/api/editor/templates`。
+- 主账号、子账号均选填。默认主账号取 API 账号，子账号取主账号。详见[账号范围](docs/watermark-templates.md#账号范围)。
+- 操作系统环境变量优先于 `backend/.env`。修改后重启后端。
 
 ```bash
-npm ls vue vue-pic-tech-editor @vue/compiler-sfc vue-template-compiler --depth=0
-```
-
-#### 3.2 编译前端
-```bash
-npm run build
-```
-- 编译完成后，静态文件将生成在 `frontend/dist/` 目录。
-- FastAPI 后端会自动从此目录提供静态资源，无需额外配置。
-
-### 4️⃣ 启动应用
-返回项目根目录，运行统一启动脚本：
-```bash
-cd ..
 python run.py
 ```
 
-启动成功后，控制台将显示类似以下日志：
-```
-INFO:     Started server process [12345]
-INFO:     Application startup complete.
-INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+打开 [编辑器](http://127.0.0.1:8000/)，页面显示「PicTech 接口」表示已读取配置。点「水印」会请求当前账号的模板列表。点击顶部「上传图片」可按插件流程提交翻译任务。调用真实服务可能产生费用，模板的创建和删除会修改对应账号的数据。服务异常时不会自动切换为内存演示。
+
+示例仅监听 `127.0.0.1`，没有用户登录系统。给他人试用请发干净的分享包，保留 `backend/.env.example`，排除 `backend/.env`、上传记录和虚拟环境。部署到多人环境时，应先在宿主后端校验登录态、账号归属和操作权限。
+
+## 3. 自动测试
+
+### 测试运行中的服务
+
+保持后端运行，在项目根目录另开终端并激活同一个虚拟环境。Windows 可使用 `.\.venv\Scripts\python.exe` 替代 `python`。
+
+```bash
+python check_templates.py
 ```
 
-### 5️⃣ 访问应用
-在浏览器中打开：
+脚本访问 `127.0.0.1:8000`，依次检查创建、列表、详情、同名冲突、删除和删除后查询。预期状态码为 `201 → 200 → 200 → 409 → 200 → 404`。脚本使用唯一名称，只按本次创建返回的 ID 清理测试记录。建议先在本地演示中运行。
+
+### 离线测试签名和错误处理
+
+无需启动服务或配置账号。测试会模拟上游响应，校验请求签名、主子账号隔离、请求体大小限制和异常状态。
+
+```bash
+python -m pip install -r backend/requirements-test.txt
+python -m unittest discover -s backend/tests -v
 ```
-http://localhost:8000
+
+## 4. 从源码构建前端
+
+使用 Node.js 22 和 npm 10。在项目根目录执行。锁文件已固定插件版本，浏览器端不需要额外加载 Fabric.js。
+
+```bash
+cd frontend
+npm ci --ignore-scripts
+npm ls vue vue-pic-tech-editor @vue/compiler-sfc --depth=0
+npm run build
+cd ..
 ```
-您将看到 Vue 3.5 前端界面，所有 API 请求由 FastAPI 后端处理。可以通过上传图片、编辑、翻译等功能体验完整的图片翻译编辑器。
 
-## 💡 开发模式提示
-- **后端热重载**：`run.py` 已启用 Uvicorn 的热重载功能，修改后端代码后服务会自动重启。
-- **前端热重载**：在 `frontend/` 目录下运行以下命令启动 Vue 开发服务器：
-  ```bash
-  npm run serve
-  ```
-  - 默认运行在 `http://localhost:8080`。
-  - `src/main.js` 使用 `/api/translate/*` 相对地址。开发服务器运行在 8080 端口时，可将 `vue.config.js` 配置为以下内容，把 `/api` 请求转发到 FastAPI 后端：
-    ```javascript
-    const path = require('path')
+前端独立开发时，在一个终端启动后端，另一个终端进入 `frontend` 运行 `npm run serve`。打开 [Vue 开发页](http://localhost:8080/)，`vue.config.js` 会把 `/api` 和 `/uploads` 代理给本机 8000 端口。
 
-    module.exports = {
-      outputDir: path.resolve(__dirname, './dist'),
-      indexPath: 'index.html',
-      publicPath: './',
-      devServer: {
-        proxy: {
-          '/api': {
-            target: 'http://localhost:8000',
-            changeOrigin: true,
-          },
-          '/uploads': {
-            target: 'http://localhost:8000',
-            changeOrigin: true,
-          },
-        },
-      },
-    }
-    ```
+| 位置 | 用途 |
+| --- | --- |
+| [frontend/src/main.js](frontend/src/main.js) | 注册插件、样式和同源 API 地址 |
+| [frontend/src/App.vue](frontend/src/App.vue) | 样图、翻译记录、功能开关和事件处理 |
+| [frontend/src/ImageEditorWithCropRatios.vue](frontend/src/ImageEditorWithCropRatios.vue) | 在插件内置裁剪比例旁增加自定义宽高比 |
+| [backend/app/main.py](backend/app/main.py) | 选择运行模式，挂载路由和静态资源 |
+| [backend/app/routers/editor_templates.py](backend/app/routers/editor_templates.py) | 真实模板接口、账号范围检查、错误处理 |
+| [backend/app/clients/pictech_api_client.py](backend/app/clients/pictech_api_client.py) | PicTech API 签名及转发 |
+| [backend/app/routers/demo_templates.py](backend/app/routers/demo_templates.py) | 本地演示的内存模板，仅用于试用 |
 
-## 🤝 贡献
-欢迎提交 Issue 或 Pull Request 来报告 Bug 或提出改进建议！请确保代码符合项目编码规范，并附上详细的描述。
+## 5. 接口速查
+
+运行后端后打开 [FastAPI 交互文档](http://127.0.0.1:8000/docs)。文档随启动模式显示可用接口。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| GET | `/api/demo/status` | 查看启动模式、是否配置凭据，不返回密钥 |
+| GET、POST | `/api/editor/templates/watermark` | 列表、创建水印模板 |
+| GET、DELETE | `/api/editor/templates/watermark/{id}` | 获取详情、删除模板 |
+| POST | `/api/translate/upload`、`/api/translate/url`、`/api/translate/base64` | 真实模式下提交翻译任务 |
+| GET | `/api/translate/result/{request_id}` | 查询翻译结果 |
+| POST | `/api/translate/iopaint` | 真实模式下调用图片擦除 |
+| POST | `/api/translate/save` | 模拟保存画布 |
+| POST | `/api/translate/uploadExportedImage`、`/api/translate/uploadIoInpaintImage` | 写入导出文件和编辑中间图，通过 `/uploads/` 访问 |
+
+根页面返回 404 时，检查 `frontend/dist/index.html` 是否存在，构建后重启 FastAPI。若接口异常，请查阅[常见错误](docs/watermark-templates.md#常见错误)。
+
+## 6. 重新打包
+
+完成前端构建后，在根目录运行 `python package_demo.py`。生成的 `releases/pictech-editor-vue3-2.0.8.zip` 包含源码、前端构建产物、样图、使用文档和测试脚本。脚本按文件清单打包，跳过本机 `.env`、虚拟环境、上传目录、Git 记录和 Node.js 依赖。分享前请确认自己没有在源码或样图中写入私密内容。

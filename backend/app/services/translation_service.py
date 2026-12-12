@@ -50,7 +50,7 @@ class TranslationService:
                 f.write(image_bytes)
 
             # 返回前端可访问的相对路径
-            accessible_path = f"/{date_folder}/{unique_filename}"
+            accessible_path = f"/uploads/{date_folder}/{unique_filename}"
             logger.info(f"成功保存导出图片，访问路径: {accessible_path}")
             return accessible_path
 

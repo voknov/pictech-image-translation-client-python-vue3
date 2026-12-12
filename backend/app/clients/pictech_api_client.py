@@ -45,7 +45,6 @@ class PicTechApiClient:
         # 2. 构造签名字符串
         param_string = "&".join(f"{k}={v}" for k, v in sorted_items)
         sign_string = f"{param_string}&SecretKey={self.secret_key}"
-        logger.debug(f"用于签名的源字符串: {sign_string}")
 
         # 3. HMAC-SHA256 + Base64
         signature = hmac.new(
@@ -54,6 +53,27 @@ class PicTechApiClient:
             hashlib.sha256
         ).digest()
         return base64.b64encode(signature).decode('utf-8')
+
+    def request_editor_template(self, method, path, account_params, body, credentials=None):
+        """复用翻译签名，模板请求额外绑定方法、路径、账号范围和原始请求体。"""
+        if credentials is None:
+            context = json.dumps(
+                [method, path, account_params.get("mainAccountId", ""),
+                 account_params.get("subAccountId", ""), hashlib.sha256(body).hexdigest()],
+                ensure_ascii=False, separators=(",", ":"),
+            )
+            credentials = {"AccountId": self.api_key, "Timestamp": str(int(time.time()))}
+            credentials["Signature"] = self._generate_signature({
+                **credentials,
+                "TemplateRequest": hashlib.sha256(context.encode("utf-8")).hexdigest(),
+            })
+        # 转发参与签名的原始字节，保留 201、401、404、409 等上游响应。
+        return requests.request(
+            method, self.base_url.rstrip("/") + path,
+            params=account_params, data=body or None,
+            headers={**credentials, "Content-Type": "application/json"},
+            timeout=10, allow_redirects=False,
+        )
 
     def _execute_post_request(self, endpoint: str, payload: Dict[str, Any]) -> Dict[str, Any]:
         """执行 POST 请求的核心方法 (返回 JSON)"""

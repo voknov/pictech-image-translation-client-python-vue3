@@ -20,6 +20,8 @@ const userApiConfig = {
   SAVE_API: '/api/translate/save',
   IO_IN_PAINT_API: '/api/translate/iopaint',
   UPLOAD_IO_IN_PAINT_IMG_API: '/api/translate/uploadIoInpaintImage',
+  // 插件自行追加 /watermark 和模板 ID。API 密钥由 FastAPI 持有。
+  ANNOTATION_TEMPLATES_API: '/api/editor/templates',
 };
 
 // 4. 创建 Vue 3 应用并安装插件
