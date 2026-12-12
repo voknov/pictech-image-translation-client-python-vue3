@@ -1,0 +1,347 @@
+openapi: 3.0.3
+info:
+  title: PicTech 编辑器水印模板接口（客户自存）
+  version: 2.0.8
+  description: |
+    将服务地址替换为客户的同源业务后端。session 是示例 Cookie 名，请按现有登录系统调整。
+    服务端按登录态确定主账号，核验每次请求的子账号权限。子账号为空时使用主账号 ID。
+    每次响应返回 JSON 和 Cache-Control: no-store，数字 Code 与 HTTP 状态码一致。
+servers:
+  - url: /
+security:
+  - existingSession: []
+paths:
+  /api/editor/templates/watermark:
+    parameters:
+      - $ref: '#/components/parameters/SubAccountId'
+    get:
+      operationId: listWatermarkTemplates
+      summary: 列出当前账号范围的水印模板
+      description: 返回全部摘要，按 updatedAt 和数值 ID 倒序。没有记录时 Data 为空数组。
+      responses:
+        '200':
+          description: 模板摘要列表，不包含 settings
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Code, Message, Data]
+                properties:
+                  Code: { type: integer, enum: [200] }
+                  Message: { type: string }
+                  Data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Summary'
+              example:
+                Code: 200
+                Message: success
+                Data:
+                  - { id: '42', name: 店铺右下角, updatedAt: 1797062400000 }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      operationId: createWatermarkTemplate
+      summary: 保存一个新模板
+      description: UTF-8 请求体最多 256000 字节。服务端校验并保存一层水印。同名返回 409，保留原记录。
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Create'
+            examples:
+              text:
+                summary: 文字水印，中心距右边 15% 和下边 10%
+                value:
+                  name: 店铺右下角
+                  settings:
+                    type: text
+                    text: 我的品牌
+                    image: ''
+                    color: '#FFFFFF'
+                    opacity: 65
+                    size: 18
+                    rotation: 0
+                    placement: bottom-right
+                    position: { xEdge: right, xRatio: 0.15, yEdge: bottom, yRatio: 0.1 }
+              logo:
+                summary: 平铺图片水印，示例使用 1 像素 PNG
+                value:
+                  name: 店铺标志
+                  settings:
+                    type: image
+                    text: ''
+                    image: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='
+                    color: '#FFFFFF'
+                    opacity: 50
+                    size: 15
+                    rotation: -30
+                    placement: tile
+      responses:
+        '201':
+          description: 保存成功，返回新模板摘要
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Code, Message, Data]
+                properties:
+                  Code: { type: integer, enum: [201] }
+                  Message: { type: string }
+                  Data:
+                    $ref: '#/components/schemas/Summary'
+              example:
+                Code: 201
+                Message: 模板已保存
+                Data: { id: '42', name: 店铺右下角, updatedAt: 1797062400000 }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          description: 同一主账号、子账号和模板类型已有同名记录
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example: { Code: 409, Message: 已有同名模板，请换一个名称 }
+        '413':
+          $ref: '#/components/responses/Error'
+        default:
+          $ref: '#/components/responses/Error'
+  /api/editor/templates/watermark/{id}:
+    parameters:
+      - $ref: '#/components/parameters/SubAccountId'
+      - $ref: '#/components/parameters/TemplateId'
+    get:
+      operationId: getWatermarkTemplate
+      summary: 获取当前账号范围内的模板详情
+      responses:
+        '200':
+          description: 模板摘要和已反序列化的 settings 对象
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Code, Message, Data]
+                properties:
+                  Code: { type: integer, enum: [200] }
+                  Message: { type: string }
+                  Data:
+                    $ref: '#/components/schemas/Detail'
+              example:
+                Code: 200
+                Message: success
+                Data:
+                  id: '42'
+                  name: 店铺右下角
+                  updatedAt: 1797062400000
+                  settings:
+                    type: text
+                    text: 我的品牌
+                    image: ''
+                    color: '#FFFFFF'
+                    opacity: 65
+                    size: 18
+                    rotation: 0
+                    placement: bottom-right
+                    position: { xEdge: right, xRatio: 0.15, yEdge: bottom, yRatio: 0.1 }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      operationId: deleteWatermarkTemplate
+      summary: 删除当前账号范围内的模板
+      description: 只删除模板记录，已应用到图片的水印不受影响。
+      responses:
+        '200':
+          description: 已删除一条模板，返回 JSON
+          headers:
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [Code, Message]
+                properties:
+                  Code: { type: integer, enum: [200] }
+                  Message: { type: string }
+              example: { Code: 200, Message: 模板已删除 }
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        default:
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    existingSession:
+      type: apiKey
+      in: cookie
+      name: session
+      description: 复用客户系统的同源登录会话，实际 Cookie 名按宿主系统调整。
+  headers:
+    NoStore:
+      description: 账号数据不缓存
+      schema: { type: string, enum: [no-store] }
+  parameters:
+    SubAccountId:
+      name: subAccountId
+      in: query
+      required: false
+      allowEmptyValue: true
+      description: 本次请求的子账号，须核验归属。未传、空串或纯空白时使用主账号。不得重复传入。
+      schema: { type: string, maxLength: 100 }
+      example: shop-A
+    TemplateId:
+      name: id
+      in: path
+      required: true
+      description: 新建模板返回的正整数 ID，按十进制字符串传输
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: '42'
+  schemas:
+    Id:
+      type: string
+      pattern: '^[1-9][0-9]{0,19}$'
+      description: 十进制正整数，服务端校验不超过 BIGINT UNSIGNED 上限
+    Name:
+      type: string
+      minLength: 1
+      maxLength: 60
+      pattern: '\S'
+      description: 去除首尾空白后校验，限定在当前主账号、子账号和类型内唯一
+    Summary:
+      type: object
+      required: [id, name, updatedAt]
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          $ref: '#/components/schemas/Name'
+        updatedAt:
+          type: integer
+          format: int64
+          minimum: 0
+          description: 服务端生成的 Unix 毫秒时间戳
+    Detail:
+      allOf:
+        - $ref: '#/components/schemas/Summary'
+        - type: object
+          required: [settings]
+          properties:
+            settings:
+              $ref: '#/components/schemas/WatermarkSettings'
+    Create:
+      type: object
+      additionalProperties: false
+      required: [name, settings]
+      properties:
+        name:
+          $ref: '#/components/schemas/Name'
+        settings:
+          $ref: '#/components/schemas/WatermarkSettings'
+    Position:
+      type: object
+      additionalProperties: false
+      required: [xEdge, xRatio, yEdge, yRatio]
+      description: 水印中心到最近水平及垂直边的距离，分别除以图宽和图高
+      properties:
+        xEdge: { type: string, enum: [left, right] }
+        xRatio: { type: number, minimum: 0, maximum: 0.5 }
+        yEdge: { type: string, enum: [top, bottom] }
+        yRatio: { type: number, minimum: 0, maximum: 0.5 }
+    WatermarkSettings:
+      type: object
+      additionalProperties: false
+      required: [type, text, image, color, opacity, size, rotation, placement]
+      properties:
+        type: { type: string, enum: [text, image] }
+        text: { type: string, maxLength: 100 }
+        image:
+          type: string
+          maxLength: 250000
+          description: 图片模式校验 Base64 解码结果为有效 PNG，最长边不超过 512 像素
+        color: { type: string, pattern: '^#[0-9A-Fa-f]{6}$' }
+        opacity: { type: integer, minimum: 5, maximum: 100, description: 不透明度百分比 }
+        size: { type: integer, minimum: 5, maximum: 90, description: 相对图片短边的百分比 }
+        rotation: { type: integer, minimum: -180, maximum: 180, description: 旋转角度 }
+        placement: { type: string, enum: [center, top-left, top-right, bottom-left, bottom-right, tile] }
+        position:
+          $ref: '#/components/schemas/Position'
+      oneOf:
+        - type: object
+          properties:
+            type: { type: string, enum: [text] }
+            text: { type: string, minLength: 1, pattern: '\S' }
+            image: { type: string, enum: [''] }
+        - type: object
+          properties:
+            type: { type: string, enum: [image] }
+            text: { type: string, enum: [''] }
+            image: { type: string, pattern: '^data:image/png;base64,[A-Za-z0-9+/]+=*$' }
+      not:
+        type: object
+        required: [placement, position]
+        properties:
+          placement: { type: string, enum: [tile] }
+    Error:
+      type: object
+      required: [Code, Message]
+      properties:
+        Code: { type: integer, minimum: 400, maximum: 599 }
+        Message: { type: string, minLength: 1, description: 编辑器可直接展示的提示语 }
+  responses:
+    Error:
+      description: 400 参数不合法，401 未登录，403 无权使用指定账号，413 请求过大，503 服务暂不可用
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: 模板已删除、不存在或不在当前账号范围
+      headers:
+        Cache-Control:
+          $ref: '#/components/headers/NoStore'
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example: { Code: 404, Message: 模板不存在 }
